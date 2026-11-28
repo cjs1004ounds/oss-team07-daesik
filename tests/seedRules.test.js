@@ -28,6 +28,25 @@ test('날짜는 그날 한국 시간 낮 12시로 바뀐다', () => {
   assert.strictEqual(seedDate('2026-11-20', NOW), '2026-11-20T03:00:00.000Z');
 });
 
+test('시각을 적으면 그날 한국 시간의 그 시각으로 바뀐다', () => {
+  assert.strictEqual(seedDate('2026-11-20', NOW, '18:30'), '2026-11-20T09:30:00.000Z');
+  assert.strictEqual(seedDate('2026-11-20', NOW, '12:00'), seedDate('2026-11-20', NOW));
+  // 한국 시간 새벽은 UTC로는 전날이다
+  assert.strictEqual(seedDate('2026-11-20', NOW, '00:00'), '2026-11-19T15:00:00.000Z');
+  assert.strictEqual(seedDate('2026-11-20', NOW, '23:59'), '2026-11-20T14:59:00.000Z');
+  assert.strictEqual(seedDate('2026-11-20', NOW, null), '2026-11-20T03:00:00.000Z');
+});
+
+test('모양이 틀린 시각과 지금보다 뒤의 시각은 받지 않는다', () => {
+  for (const time of ['24:00', '18:60', '6:30', '18시', '1830', '', 1830]) {
+    assert.strictEqual(seedDate('2026-11-20', NOW, time), null, String(time));
+  }
+  // NOW가 든 날의 한국 시간 자정 직전은 아직 오지 않은 시각이다
+  const today = new Date(NOW + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  assert.strictEqual(seedDate(today, Date.parse(today + 'T03:00:00.000Z'), '23:59'), null);
+  assert.strictEqual(seedDate(today, Date.parse(today + 'T03:00:00.000Z'), '11:59'), today + 'T02:59:00.000Z');
+});
+
 test('모양이 다르거나 없는 날짜, 오늘보다 뒤의 날짜는 받지 않는다', () => {
   assert.strictEqual(seedDate('2026/11/20', NOW), null);
   assert.strictEqual(seedDate('2026-02-30', NOW), null);
@@ -84,6 +103,25 @@ test('가게 이름, 쓴 사람, 날짜, 또 갈래요 값이 틀리면 받지 �
   assert.strictEqual(validateItem(item({ date: '어제' }), 1, NOW).ok, false);
   assert.strictEqual(validateItem(item({ again: '네' }), 1, NOW).ok, false);
   assert.strictEqual(validateItem(null, 1, NOW).ok, false);
+});
+
+test('입력에 적은 시각이 기록의 시각이 되고, 틀린 시각은 몇 번째인지 알려 준다', () => {
+  assert.strictEqual(validateItem(item({ time: '18:30' }), 1, NOW).value.createdAt, '2026-11-20T09:30:00.000Z');
+  assert.strictEqual(validateItem(item(), 1, NOW).value.createdAt, '2026-11-20T03:00:00.000Z');
+
+  const wrong = validateItem(item({ time: '저녁' }), 4, NOW);
+  assert.strictEqual(wrong.ok, false);
+  assert.ok(wrong.error.startsWith('4번째: 시각(time)'));
+});
+
+test('같은 날이면 시각이 달라도 겹친 것으로 본다', () => {
+  const items = [item({ time: '12:10' }), item({ time: '18:30' }), item({ time: '00:30' }), item({ date: '2026-11-21', time: '00:30' })].map(
+    (one, index) => validateItem(one, index + 1, NOW).value
+  );
+  const errors = findDuplicates(items);
+  assert.strictEqual(errors.length, 2);
+  assert.ok(errors[0].startsWith('2번째: 1번째와'));
+  assert.ok(errors[1].startsWith('3번째: 1번째와'));
 });
 
 test('같은 사람이 같은 가게에 같은 날 두 번 적으면 겹친 줄을 알려 준다', () => {
