@@ -25,8 +25,10 @@ test('메뉴마다 나온 추천 수를 세고 많은 순으로 돌려준다', (
   const menus = placeMenus([
     review('a', 3, { menu: '제육볶음' }),
     review('b', 2, { menus: ['제육 볶음', '돈까스'] }),
+    // 먹은 메뉴 칸이 있으면 그것만 센다. LLM이 뽑은 제육볶음은 세지 않는다
     review('c', 1, { menu: '돈까스', menus: ['제육볶음'] }),
     review('d', 0, { menu: '우동' }),
+    review('e', 0, { menus: ['제육볶음'] }),
   ]);
   assert.deepStrictEqual(menus, [
     { name: '제육볶음', count: 3 },

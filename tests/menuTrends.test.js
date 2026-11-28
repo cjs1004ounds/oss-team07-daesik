@@ -13,6 +13,7 @@ const {
   recentReviews,
   reviewsToExtract,
   trendingMenus,
+  menusOfReview,
   TIME_SLOTS,
   MIN_SLOT_MENUS,
   koreaHour,
@@ -91,9 +92,28 @@ test('수가 같으면 최근에 나온 메뉴가 앞이다', () => {
   assert.deepStrictEqual(trendingMenus(reviews, [], NOW).map((m) => m.name), ['라멘', '국밥']);
 });
 
-test('사용자가 적은 먹은 메뉴 칸(menu)도 같이 세고, 한 추천에서 같은 메뉴는 한 번만 센다', () => {
+test('사용자가 적은 먹은 메뉴 칸(menu)도 세고, 한 추천에서 같은 메뉴는 한 번만 센다', () => {
   const reviews = [review('a', 1, { menus: ['돈까스'], menu: '돈까스' }), review('b', 1, { menu: '돈까스' })];
   assert.strictEqual(trendingMenus(reviews, [], NOW)[0].count, 2);
+});
+
+test('먹은 메뉴 칸이 있으면 그 추천에서는 그것만 세고, LLM이 뽑은 메뉴는 세지 않는다', () => {
+  assert.deepStrictEqual(menusOfReview({ menu: '친친짬뽕', menus: ['짬뽕'] }), ['친친짬뽕']);
+  assert.deepStrictEqual(menusOfReview({ menu: '무한리필 성인', menus: ['고기구이'] }), ['무한리필 성인']);
+
+  const reviews = [review('a', 1, { menu: '친친짬뽕', menus: ['짬뽕'] })];
+  assert.deepStrictEqual(trendingMenus(reviews, [], NOW).map((m) => [m.name, m.count]), [['친친짬뽕', 1]]);
+});
+
+test('먹은 메뉴 칸이 비었거나 쓸 수 없는 값이면 LLM이 뽑은 메뉴를 센다', () => {
+  assert.deepStrictEqual(menusOfReview({ menu: null, menus: ['짬뽕'] }), ['짬뽕']);
+  assert.deepStrictEqual(menusOfReview({ menu: '', menus: ['짬뽕'] }), ['짬뽕']);
+  assert.deepStrictEqual(menusOfReview({ menu: '   ', menus: ['짬뽕'] }), ['짬뽕']);
+  // 쉼표가 든 값은 메뉴 이름으로 쓸 수 없다
+  assert.deepStrictEqual(menusOfReview({ menu: '페퍼로니, 포테이토 파자', menus: ['페퍼로니 피자', '포테이토 피자'] }), ['페퍼로니 피자', '포테이토 피자']);
+  assert.deepStrictEqual(menusOfReview({ menu: '가'.repeat(30), menus: ['짬뽕'] }), ['짬뽕']);
+  assert.deepStrictEqual(menusOfReview({}), []);
+  assert.deepStrictEqual(menusOfReview({ menus: '목록 아님' }), []);
 });
 
 test(`${MAX_TRENDS}개까지만 돌려주고, 기록이 없으면 빈 목록이다`, () => {
