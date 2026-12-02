@@ -13,21 +13,50 @@ function compact(text) {
   return typeof text === 'string' ? text.replace(/\s+/g, '').toLowerCase() : '';
 }
 
-// "2026-11-20" 같은 날짜인지 보고, 그날 한국 시간 낮 12시를 ISO 글자로 돌려준다. 아니면 null.
-// 없는 날짜(2월 30일)와 오늘보다 뒤의 날짜는 받지 않는다. now는 지금 시각(ms)
-function seedDate(date, now) {
+// 시각을 안 적었을 때 쓰는 시각. 한국 시간 낮 12시
+const DEFAULT_MINUTES = 12 * 60;
+// 한국 시간은 UTC보다 9시간 빠르다
+const KOREA_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+// "18:30" 같은 시각을 그날 0시부터 지난 분으로 바꾼다. 안 적었으면(undefined, null) 낮 12시.
+// 모양이 틀리면 null
+function seedMinutes(time) {
+  if (time === undefined || time === null) {
+    return DEFAULT_MINUTES;
+  }
+  if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+    return null;
+  }
+  return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+}
+
+// "2026-11-20" 같은 날짜인지 보고, 그날 한국 시간의 그 시각을 ISO 글자로 돌려준다. 아니면 null.
+// time은 "18:30" 같은 시각이고 안 적으면 낮 12시다.
+// 없는 날짜(2월 30일), 모양이 틀린 시각, 지금보다 뒤의 시각은 받지 않는다. now는 지금 시각(ms)
+function seedDate(date, now, time) {
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return null;
   }
-  // 한국 시간 낮 12시는 UTC로 3시다
-  const time = Date.parse(date + 'T03:00:00.000Z');
-  if (Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== date) {
+  // 그날 0시(UTC로 읽은 것). 2월 30일 같은 날짜는 다시 글자로 바꾸면 달라진다
+  const dayStart = Date.parse(date + 'T00:00:00.000Z');
+  if (Number.isNaN(dayStart) || new Date(dayStart).toISOString().slice(0, 10) !== date) {
     return null;
   }
-  if (time > now) {
+  const minutes = seedMinutes(time);
+  if (minutes === null) {
     return null;
   }
-  return new Date(time).toISOString();
+  // 한국 시간의 그 시각을 UTC로 바꾼다
+  const created = dayStart + minutes * 60 * 1000 - KOREA_OFFSET_MS;
+  if (created > now) {
+    return null;
+  }
+  return new Date(created).toISOString();
+}
+
+// 저장된 시각이 한국 시간으로 며칠인지. "2026-11-20"
+function koreaDay(createdAt) {
+  return new Date(Date.parse(createdAt) + KOREA_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 // 쓴 사람 이름표를 익명 ID로 바꾼다. 같은 이름표는 늘 같은 ID가 된다.
@@ -66,9 +95,12 @@ function validateItem(item, number, now) {
     return fail('쓴 사람 이름표(writer)를 ' + MAX_WRITER_LENGTH + '자 안으로 적어 주세요.');
   }
 
-  const createdAt = seedDate(item.date, now);
+  if (seedMinutes(item.time) === null) {
+    return fail('시각(time)은 18:30 같은 모양으로 적어 주세요. 안 적으면 낮 12시로 들어갑니다.');
+  }
+  const createdAt = seedDate(item.date, now, item.time);
   if (!createdAt) {
-    return fail('날짜(date)는 2026-11-20 같은 모양이고 오늘까지여야 합니다.');
+    return fail('날짜(date)는 2026-11-20 같은 모양이고, 날짜와 시각이 지금보다 뒤이면 안 됩니다.');
   }
 
   let again = null;
@@ -115,7 +147,8 @@ function findDuplicates(items) {
   const firstSeen = new Map();
   const errors = [];
   items.forEach((item, index) => {
-    const key = item.writer + '|' + compact(item.place) + '|' + item.createdAt;
+    // 시각이 달라도 같은 날이면 겹친 것으로 본다
+    const key = item.writer + '|' + compact(item.place) + '|' + koreaDay(item.createdAt);
     if (firstSeen.has(key)) {
       errors.push(index + 1 + '번째: ' + firstSeen.get(key) + '번째와 쓴 사람, 가게, 날짜가 같습니다. 하루에 한 번만 적을 수 있습니다.');
     } else {
