@@ -199,7 +199,7 @@ sudo docker run -d --name oss-app --init --restart unless-stopped -p 127.0.0.1:3
 curl localhost:3000/api/health
 ```
 
-`{"status":"ok"}`가 나오면 됩니다.
+`{"status":"ok","startedAt":"..."}`가 나오면 됩니다. `startedAt`은 서버가 켜진 시각입니다.
 
 ### nginx 설치와 설정
 
@@ -264,6 +264,14 @@ sudo docker run -d --name oss-app --init --restart unless-stopped -p 127.0.0.1:3
 ```
 
 컨테이너를 지우고 새로 만드는 몇 초 동안은 nginx가 502를 돌려줍니다. nginx는 다시 시작하지 않아도 됩니다.
+
+새로 올라갔는지는 서버가 켜진 시각으로 봅니다. `startedAt`이 방금 시각이면 됩니다. 시각은 UTC라서 한국 시간보다 9시간 느리게 보입니다.
+
+```
+curl -s https://daesik.duckdns.org/api/health
+```
+
+서버 밖에서도 볼 수 있어서, main에 합친 것이 아직 안 올라갔는지 알아볼 때도 씁니다. `startedAt`이 합친 시각보다 앞이면 아직 올리지 않은 것입니다. 다만 켜진 시각이라서 `git pull` 없이 컨테이너만 다시 켜도 바뀝니다.
 
 ## 8. 기록 백업, 지우기, 시드
 
