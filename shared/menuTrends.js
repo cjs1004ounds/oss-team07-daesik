@@ -192,12 +192,12 @@ function placeMenus(reviews) {
 }
 
 // 받은 추천들에서 메뉴마다 몇 개의 추천에 나왔는지 센다. 많은 순, 같으면 최근에 나온 순으로 돌려준다.
-// 추천의 menus(LLM이 뽑은 것)와 menu(사용자가 적은 먹은 메뉴)를 같이 보고, 한 추천에서 같은 메뉴는 한 번만 센다
+// 추천 하나에서 무엇을 셀지는 menusOfReview가 정하고, 한 추천에서 같은 메뉴는 한 번만 센다
 function countMenus(reviews) {
   const counts = new Map();
 
   for (const review of reviews) {
-    const names = [...(Array.isArray(review.menus) ? review.menus : []), review.menu];
+    const names = menusOfReview(review);
     const seenInReview = new Set();
     for (const name of names) {
       const menu = cleanMenu(name);
@@ -222,6 +222,17 @@ function countMenus(reviews) {
   return [...counts.values()].sort((a, b) => b.count - a.count || (a.latest < b.latest ? 1 : a.latest > b.latest ? -1 : 0));
 }
 
+// 추천 하나에서 셀 메뉴 이름들.
+// 먹은 메뉴 칸(menu)에 쓸 수 있는 값이 있으면 그것만 센다. 사용자가 직접 적은 것이 더 정확하고,
+// LLM이 글에서 뽑은 것(menus)까지 세면 "친친짬뽕"과 "짬뽕"처럼 같은 음식이 두 번 세지기 때문이다.
+// 칸이 비었거나 쓸 수 없는 값(너무 길거나 쉼표가 든 것)이면 LLM이 뽑은 것을 센다
+function menusOfReview(review) {
+  if (cleanMenu(review.menu)) {
+    return [review.menu];
+  }
+  return Array.isArray(review.menus) ? review.menus : [];
+}
+
 module.exports = {
   TREND_DAYS,
   MAX_TRENDS,
@@ -229,6 +240,7 @@ module.exports = {
   TIME_SLOTS,
   MIN_SLOT_MENUS,
   placeMenus,
+  menusOfReview,
   koreaHour,
   slotOf,
   slotMenus,
