@@ -43,6 +43,37 @@ test('1,000원보다 작거나 100,000원보다 큰 값은 읽지 않는다', ()
   assert.deepStrictEqual(parsePricesFromText('20만원 회식'), []);
 });
 
+test('더 내는 돈이나 깎아 주는 돈은 가격으로 읽지 않는다', () => {
+  const texts = [
+    '연어 무한리필집임. 1000원 더 추가하면 연어에 참치까지 무한리필임',
+    '곱빼기는 1000원 추가',
+    '곱빼기 추가 1000원',
+    '치즈 +1000원',
+    '점심에는 2천원 할인',
+    '천원은 아니고 1천원 더 내면 밥 무한',
+    '작년보다 1,000원 올랐음',
+    '학생증 보여 주면 2000 할인',
+  ];
+  for (const text of texts) {
+    assert.deepStrictEqual(parsePricesFromText(text), [], text);
+  }
+});
+
+test('더 내는 돈과 1인 가격이 같이 적혀 있으면 1인 가격만 읽는다', () => {
+  assert.deepStrictEqual(parsePricesFromText('제육 7천원인데 곱빼기는 1000원 추가'), [7000]);
+  assert.deepStrictEqual(parsePricesFromText('원래 9000원인데 2000원 할인받아서 7000원'), [9000, 7000]);
+  assert.deepStrictEqual(parsePricesFromText('25,900원이고 1000원 더 내면 참치까지'), [25900]);
+  // "더"로 시작하는 다른 말은 그대로 가격이다
+  assert.deepStrictEqual(parsePricesFromText('8000원 더블패티 버거'), [8000]);
+});
+
+test('글에 더 내는 돈만 적혀 있으면 글과 다르다고 보류하지 않는다', () => {
+  const text = '연어 무한리필집임. 1000원 더 추가하면 연어에 참치까지 무한리필임. 연어 많이 먹고 싶으면 좋음.';
+  assert.strictEqual(checkPrice(25900, text, [], null), null);
+  // 글에 1인 가격이 따로 적혀 있으면 전처럼 그 가격과 비교한다
+  assert.deepStrictEqual(checkPrice(25900, '7천원인데 1000원 더 내면 곱빼기', [], null), { reason: 'text', suggestedPrice: 7000 });
+});
+
 // 가격 하나 검사
 
 test('글에 적힌 가격과 가격 칸이 크게 다르면 보류하고 글의 가격을 제안한다', () => {
