@@ -20,8 +20,24 @@ function inRange(value) {
   return Number.isFinite(value) && value >= MIN_PRICE && value <= MAX_PRICE;
 }
 
+// 금액 뒤에 이런 말이 붙으면 1인 가격이 아니라 더 내는 돈이나 깎아 주는 돈이다.
+// 예: "1000원 더 추가하면", "2천원 할인", "천원 올랐음"
+const EXTRA_AFTER = /^\s*원?\s*(더(?=\s|내|주|받|비|싸|올|$)|추가|할인|차이|올랐|올라|올린|인상|내렸|내려|깎)/;
+// 금액 앞에 이런 말이 붙어도 마찬가지다. 예: "곱빼기 추가 1000원", "+1000원"
+const EXTRA_BEFORE = /(추가|\+)\s*$/;
+
+// 글의 start~end 자리에 있는 금액이 더 내는 돈이나 깎아 주는 돈인지
+function isExtraAmount(value, start, end) {
+  if (EXTRA_AFTER.test(value.slice(end, end + 8))) {
+    return true;
+  }
+  // 찾은 자리가 금액 바로 앞 글자부터 시작하는 모양도 있어서 첫 글자까지 같이 본다
+  return EXTRA_BEFORE.test(value.slice(Math.max(0, start - 4), start + 1).replace(/\d+$/, ''));
+}
+
 // 글에 적힌 가격을 모두 찾는다. 1,000~100,000원인 것만, 나온 순서대로, 겹치지 않게.
 // 읽는 모양: 7천원, 7천5백원, 1만2천원, 2만원, 만원, 12,000원, 8000원, 그리고 원이 없는 4~6자리 숫자(7000)
+// "1000원 더 추가하면"처럼 더 내는 돈이나 깎아 주는 돈은 1인 가격이 아니라서 읽지 않는다
 function parsePricesFromText(text) {
   const value = String(text || '');
   const found = [];
@@ -41,6 +57,9 @@ function parsePricesFromText(text) {
         continue;
       }
       used.push([start, end]);
+      if (isExtraAmount(value, start, end)) {
+        continue;
+      }
       add(toPrice(match), start);
     }
   };
