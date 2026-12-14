@@ -18,12 +18,18 @@ test.after(() => {
   server.close();
 });
 
-test('GET /api/health 는 200과 status ok를 돌려준다', async () => {
+test('GET /api/health 는 200과 status ok, 서버가 켜진 시각을 돌려준다', async () => {
   const res = await fetch(`${baseUrl}/api/health`);
   const body = await res.json();
+  const again = await (await fetch(`${baseUrl}/api/health`)).json();
 
   assert.strictEqual(res.status, 200);
-  assert.deepStrictEqual(body, { status: 'ok' });
+  assert.deepStrictEqual(Object.keys(body), ['status', 'startedAt']);
+  assert.strictEqual(body.status, 'ok');
+  // 켜진 시각은 ISO 글자이고, 지금보다 뒤일 수 없고, 다시 불러도 바뀌지 않는다
+  assert.strictEqual(new Date(body.startedAt).toISOString(), body.startedAt);
+  assert.ok(Date.parse(body.startedAt) <= Date.now());
+  assert.strictEqual(again.startedAt, body.startedAt);
 });
 
 test('응답에 X-Powered-By 헤더가 없다', async () => {
