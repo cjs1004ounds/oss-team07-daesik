@@ -4,6 +4,10 @@
 // 후보는 2곳 이상 6곳 이하. 한 곳이면 정할 게 없고, 너무 많으면 투표가 흩어진다
 const MIN_CANDIDATES = 2;
 const MAX_CANDIDATES = 6;
+const MIN_VOTERS = 1;
+const MAX_VOTERS = 100;
+const MAX_VOTER_NAME_LENGTH = 50;
+const VOTING_MODES = ['anonymous', 'named'];
 
 // 방 코드에 쓰는 글자. 읽을 때 헷갈리는 0, O, 1, I는 뺐다
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -70,6 +74,16 @@ function validateCandidates(candidates) {
   return { ok: true, value: value };
 }
 
+function validateRoomSettings(maxVoters, votingMode) {
+  if (!Number.isInteger(maxVoters) || maxVoters < MIN_VOTERS || maxVoters > MAX_VOTERS) {
+    return { ok: false, error: `최대 투표 인원은 ${MIN_VOTERS}명에서 ${MAX_VOTERS}명까지 설정할 수 있습니다.` };
+  }
+  if (!VOTING_MODES.includes(votingMode)) {
+    return { ok: false, error: '투표 방식은 익명 또는 비익명으로 선택해 주세요.' };
+  }
+  return { ok: true, value: { maxVoters: maxVoters, votingMode: votingMode } };
+}
+
 // 방 코드를 만든다. randomInt(n)은 0 이상 n 미만의 정수를 돌려주는 함수다.
 // 서버에서는 crypto.randomInt를 넘기고, 테스트에서는 정해진 값을 돌려주는 함수를 넘긴다
 function makeRoomCode(randomInt) {
@@ -101,9 +115,14 @@ function normalizeRoomCode(text) {
 module.exports = {
   MIN_CANDIDATES,
   MAX_CANDIDATES,
+  MIN_VOTERS,
+  MAX_VOTERS,
+  MAX_VOTER_NAME_LENGTH,
+  VOTING_MODES,
   ROOM_CODE_CHARS,
   ROOM_CODE_LENGTH,
   validateCandidates,
+  validateRoomSettings,
   makeRoomCode,
   normalizeRoomCode,
 };

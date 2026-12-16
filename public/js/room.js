@@ -87,6 +87,7 @@ function startCreate() {
   const candidateEmpty = document.getElementById('candidate-empty');
   const createButton = document.getElementById('create-button');
   const createMessage = document.getElementById('create-message');
+  const maxVotersInput = document.getElementById('max-voters');
 
   // 고른 후보. 검색 결과의 가게 모양 그대로 둔다. 배열 순서가 후보에 오른 순서다
   const candidates = [];
@@ -159,11 +160,17 @@ function startCreate() {
   });
 
   createButton.addEventListener('click', async () => {
+    if (!maxVotersInput.reportValidity()) {
+      return;
+    }
     createButton.disabled = true;
     createMessage.textContent = '방을 만드는 중입니다.';
     try {
+      const votingMode = document.querySelector('input[name="voting-mode"]:checked').value;
       const result = await postJson('/api/rooms', {
         anonId: getOrCreateAnonId(),
+        maxVoters: Number(maxVotersInput.value),
+        votingMode: votingMode,
         candidates: candidates.map((place) => ({
           id: place.id,
           name: place.name,
@@ -274,6 +281,8 @@ function startRoom() {
   const copyButton = document.getElementById('copy-button');
   const statusEl = document.getElementById('room-status');
   const voteList = document.getElementById('vote-list');
+  const voterNameBox = document.getElementById('voter-name-box');
+  const voterNameInput = document.getElementById('voter-name');
   const closeButton = document.getElementById('close-button');
   const visitBox = document.getElementById('visit-box');
   const againButton = document.getElementById('again-button');
@@ -376,9 +385,21 @@ function startRoom() {
   }
 
   async function vote(placeId) {
-    const result = await send(() => postJson('/api/rooms/' + encodeURIComponent(roomCode) + '/votes', {
+    const body = {
       anonId: getOrCreateAnonId(),
       placeId: placeId,
+    };
+    if (room.votingMode === 'named') {
+      if (voterNameInput.value.trim() === '') {
+        voterNameInput.setCustomValidity('투표하려면 이름을 입력해 주세요.');
+        voterNameInput.reportValidity();
+        return;
+      }
+      voterNameInput.setCustomValidity('');
+      body.name = voterNameInput.value.trim();
+    }
+    const result = await send(() => postJson('/api/rooms/' + encodeURIComponent(roomCode) + '/votes', {
+      ...body,
     }));
     if (result && result.ok) {
       const votes = readSaved('roomVotes', {});
@@ -392,6 +413,11 @@ function startRoom() {
     codeEl.textContent = room.code;
     const myVote = readSaved('roomVotes', {})[room.code];
     const winner = room.candidates.find((candidate) => candidate.placeId === room.winnerId);
+    voterNameBox.hidden = room.votingMode !== 'named' || room.closed;
+    if (room.votingMode !== 'named') {
+      voterNameInput.value = '';
+      voterNameInput.setCustomValidity('');
+    }
 
     if (room.closed) {
       statusEl.textContent = winner
@@ -399,7 +425,11 @@ function startRoom() {
         : '마감된 방입니다.';
       stopPolling();
     } else {
-      statusEl.textContent = '지금까지 ' + room.totalVotes + '표입니다. 가게를 골라 투표해 주세요. 다시 고르면 표가 바뀝니다.';
+      const capacity = room.maxVoters === null
+        ? ''
+        : ' (최대 ' + room.maxVoters + '명)';
+      statusEl.textContent = '지금까지 ' + room.totalVotes + '명 투표했습니다' + capacity
+        + '. 가게를 골라 투표해 주세요. 다시 고르면 표가 바뀝니다.';
     }
 
     // 막대 길이는 가장 많이 받은 표를 꽉 찬 길이로 본다
@@ -428,6 +458,12 @@ function startRoom() {
       fill.style.width = Math.round((candidate.votes / maxVotes) * 100) + '%';
       bar.append(fill);
       block.append(count, bar);
+      if (room.votingMode === 'named' && candidate.voters.length > 0) {
+        const voterList = document.createElement('span');
+        voterList.className = 'sub voter-list';
+        voterList.textContent = '투표자: ' + candidate.voters.join(', ');
+        block.append(voterList);
+      }
       item.append(block);
 
       if (!room.closed) {

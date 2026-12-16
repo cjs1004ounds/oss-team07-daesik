@@ -221,6 +221,8 @@ function addRoom(room) {
     closed: false,
     winnerId: null,
     ownerAnonId: room.ownerAnonId,
+    maxVoters: room.maxVoters === undefined ? null : room.maxVoters,
+    votingMode: room.votingMode || 'anonymous',
     createdAt: new Date().toISOString(),
     closedAt: null,
   };
