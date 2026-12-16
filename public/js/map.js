@@ -516,55 +516,118 @@ async function showPlaceDetail(placeId) {
   if (map) {
     map.panTo(new kakao.maps.LatLng(place.lat, place.lng));
   }
+// 교내 인증 여부 판별 (verified 필드가 있거나, 교내 인증 시에만 부여되는 writerTitle이 있으면 인증 리뷰)
+  const isVerifiedReview = (review) => Boolean(review.verified || review.writerTitle);
+  const verifiedReviews = reviews.filter(isVerifiedReview);
 
   const list = document.createElement('ul');
   list.className = 'review-list';
 
-  for (const review of reviews) {
-    const item = document.createElement('li');
+  // 선택된 필터 조건(전체 vs 교내 인증만)에 맞게 리뷰 목록을 다시 그리는 함수
+  function renderReviewList(onlyVerified) {
+    list.replaceChildren();
+    const targetReviews = onlyVerified ? verifiedReviews : reviews;
 
-    const text = document.createElement('p');
-    text.className = 'review-text';
-    text.textContent = review.text;
-    item.append(text);
-
-    // 가격과 태그는 적은 경우에만 보여 준다
-    const extras = [];
-    if (review.price !== null && review.price !== undefined) {
-      // 이상한 가격으로 보류된 것(R17)은 평균에 안 들어간다고 알려 준다
-      const held = review.priceHeld ? ' (가격 확인 중, 평균에서 뺌)' : '';
-      extras.push(`1인 ${review.price.toLocaleString('ko-KR')}원${held}`);
-    }
-    // 먹은 메뉴. 쓴 사람이 적은 것이 있으면 그것을, 없으면 LLM이 글에서 뽑은 것을 보여 준다
-    const menuText = review.menu || (Array.isArray(review.menus) ? review.menus.join(', ') : '');
-    if (menuText) {
-      extras.push('메뉴 ' + menuText);
-    }
-    if (Array.isArray(review.tags)) {
-      extras.push(...review.tags);
-    }
-    extras.push(formatDate(review.createdAt));
-    // 쓴 사람의 칭호 (R18). 교내 인증하고 기록을 남긴 사람에게만 있다
-    if (review.writerTitle) {
-      extras.push('칭호 ' + review.writerTitle);
+    if (targetReviews.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'sub';
+      empty.textContent = onlyVerified
+        ? '아직 교내 인증된 한 줄 추천이 없습니다.'
+        : '등록된 한 줄 추천이 없습니다.';
+      list.append(empty);
+      return;
     }
 
-    const meta = document.createElement('p');
-    meta.className = 'sub';
-    meta.textContent = extras.join(' · ');
-    item.append(meta);
+    for (const review of targetReviews) {
+      const item = document.createElement('li');
 
-    // 신고 (R15). 누르면 확인을 받고 POST /api/reports
-    const reportButton = document.createElement('button');
-    reportButton.type = 'button';
-    reportButton.className = 'report-button';
-    reportButton.textContent = '신고';
-    reportButton.addEventListener('click', () => reportReview(review.id, item, reportButton));
-    item.append(reportButton);
+      // 교내 인증 배지 (교내 인증된 리뷰에만 표시)
+      if (isVerifiedReview(review)) {
+        const badge = document.createElement('span');
+        badge.className = 'live-status';
+        badge.textContent = '교내 인증';
+        item.append(badge);
+      }
 
-    list.append(item);
+      const text = document.createElement('p');
+      text.className = 'review-text';
+      text.textContent = review.text;
+      item.append(text);
+
+      // 가격과 태그는 적은 경우에만 보여 준다
+      const extras = [];
+      if (review.price !== null && review.price !== undefined) {
+        // 이상한 가격으로 보류된 것(R17)은 평균에 안 들어간다고 알려 준다
+        const held = review.priceHeld ? ' (가격 확인 중, 평균에서 뺌)' : '';
+        extras.push(`1인 ${review.price.toLocaleString('ko-KR')}원${held}`);
+      }
+      // 먹은 메뉴. 쓴 사람이 적은 것이 있으면 그것을, 없으면 LLM이 글에서 뽑은 것을 보여 준다
+      const menuText = review.menu || (Array.isArray(review.menus) ? review.menus.join(', ') : '');
+      if (menuText) {
+        extras.push('메뉴 ' + menuText);
+      }
+      if (Array.isArray(review.tags)) {
+        extras.push(...review.tags);
+      }
+      extras.push(formatDate(review.createdAt));
+      // 쓴 사람의 칭호 (R18). 교내 인증하고 기록을 남긴 사람에게만 있다
+      if (review.writerTitle) {
+        extras.push('칭호 ' + review.writerTitle);
+      }
+
+      const meta = document.createElement('p');
+      meta.className = 'sub';
+      meta.textContent = extras.join(' · ');
+      item.append(meta);
+
+      // 신고 (R15). 누르면 확인을 받고 POST /api/reports
+      const reportButton = document.createElement('button');
+      reportButton.type = 'button';
+      reportButton.className = 'report-button';
+      reportButton.textContent = '신고';
+      reportButton.addEventListener('click', () => reportReview(review.id, item, reportButton));
+      item.append(reportButton);
+
+      list.append(item);
+    }
   }
 
+  // 한 줄 추천이 1개 이상일 때만 '전체 / 교내 인증만' 필터 토글 바를 표시
+  if (reviews.length > 0) {
+    const filterBar = document.createElement('div');
+    filterBar.className = 'filter-tags';
+    filterBar.setAttribute('role', 'group');
+    filterBar.setAttribute('aria-label', '한 줄 추천 거르기');
+
+    const allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.className = 'tag-button';
+    allBtn.textContent = `전체 (${reviews.length})`;
+    allBtn.setAttribute('aria-pressed', 'true');
+
+    const verifiedBtn = document.createElement('button');
+    verifiedBtn.type = 'button';
+    verifiedBtn.className = 'tag-button';
+    verifiedBtn.textContent = `교내 인증만 (${verifiedReviews.length})`;
+    verifiedBtn.setAttribute('aria-pressed', 'false');
+
+    allBtn.addEventListener('click', () => {
+      allBtn.setAttribute('aria-pressed', 'true');
+      verifiedBtn.setAttribute('aria-pressed', 'false');
+      renderReviewList(false);
+    });
+
+    verifiedBtn.addEventListener('click', () => {
+      allBtn.setAttribute('aria-pressed', 'false');
+      verifiedBtn.setAttribute('aria-pressed', 'true');
+      renderReviewList(true);
+    });
+
+    filterBar.append(allBtn, verifiedBtn);
+    panelEl.append(filterBar);
+  }
+
+  renderReviewList(false);
   panelEl.append(list);
 }
 
