@@ -11,10 +11,14 @@
 
 // 표를 넣은 새 배열을 돌려준다. 받은 배열은 바꾸지 않는다.
 // 이미 투표한 사람이면 전에 넣은 표를 빼고 새 표를 넣는다 (한 사람 한 표)
-function castVote(votes, anonId, placeId) {
+function castVote(votes, anonId, placeId, voterName) {
   const current = Array.isArray(votes) ? votes : [];
   const others = current.filter((vote) => vote && vote.anonId !== anonId);
-  others.push({ anonId: anonId, placeId: placeId });
+  const vote = { anonId: anonId, placeId: placeId };
+  if (typeof voterName === 'string') {
+    vote.name = voterName;
+  }
+  others.push(vote);
   return others;
 }
 

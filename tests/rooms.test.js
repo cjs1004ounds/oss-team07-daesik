@@ -66,6 +66,33 @@ test('방을 만들면 201과 6자리 방 코드, 표 0개인 후보가 나온�
   assert.strictEqual(res.body.room.totalVotes, 0);
   assert.strictEqual(res.body.room.closed, false);
   assert.strictEqual(res.body.room.winnerId, null);
+  assert.strictEqual(res.body.room.maxVoters, 10);
+  assert.strictEqual(res.body.room.votingMode, 'anonymous');
+});
+
+test('최대 인원과 비익명 투표 방식을 설정해 만들 수 있다', async () => {
+  const res = await call('POST', '/api/rooms', {
+    anonId: 'owner',
+    candidates: CANDIDATES,
+    maxVoters: 3,
+    votingMode: 'named',
+  });
+
+  assert.strictEqual(res.status, 201);
+  assert.strictEqual(res.body.room.maxVoters, 3);
+  assert.strictEqual(res.body.room.votingMode, 'named');
+});
+
+test('잘못된 투표 인원이나 투표 방식이면 방을 만들지 않는다', async () => {
+  assert.strictEqual((await call('POST', '/api/rooms', {
+    anonId: 'owner', candidates: CANDIDATES, maxVoters: 0,
+  })).status, 400);
+  assert.strictEqual((await call('POST', '/api/rooms', {
+    anonId: 'owner', candidates: CANDIDATES, maxVoters: 101,
+  })).status, 400);
+  assert.strictEqual((await call('POST', '/api/rooms', {
+    anonId: 'owner', candidates: CANDIDATES, maxVoters: 2, votingMode: 'public',
+  })).status, 400);
 });
 
 test('응답에는 만든 사람과 투표한 사람의 익명 ID가 없다', async () => {
@@ -139,6 +166,54 @@ test('후보가 아닌 가게에는 투표할 수 없고, 익명 ID가 없어도
   assert.strictEqual((await call('POST', url, { anonId: 'a', placeId: '999' })).status, 400);
   assert.strictEqual((await call('POST', url, { anonId: 'a' })).status, 400);
   assert.strictEqual((await call('POST', url, { placeId: '1' })).status, 400);
+});
+
+test('최대 인원에 도달하면 새 투표는 막지만 기존 투표자는 표를 바꿀 수 있다', async () => {
+  const created = await call('POST', '/api/rooms', {
+    anonId: 'owner',
+    candidates: CANDIDATES,
+    maxVoters: 2,
+    votingMode: 'anonymous',
+  });
+  const room = created.body.room;
+  const url = `/api/rooms/${room.code}/votes`;
+
+  assert.strictEqual((await call('POST', url, { anonId: 'a', placeId: '1' })).status, 200);
+  assert.strictEqual((await call('POST', url, { anonId: 'b', placeId: '2' })).status, 200);
+  const full = await call('POST', url, { anonId: 'c', placeId: '3' });
+  assert.strictEqual(full.status, 409);
+  assert.match(full.body.error, /최대 투표 인원/);
+
+  const changed = await call('POST', url, { anonId: 'a', placeId: '3' });
+  assert.strictEqual(changed.status, 200);
+  assert.deepStrictEqual(votesOf(changed.body.room), { 1: 0, 2: 1, 3: 1 });
+  assert.strictEqual(changed.body.room.totalVotes, 2);
+});
+
+test('비익명 투표는 이름이 필수이며 이름만 공개하고 익명 ID는 감춘다', async () => {
+  const created = await call('POST', '/api/rooms', {
+    anonId: 'owner',
+    candidates: CANDIDATES,
+    maxVoters: 2,
+    votingMode: 'named',
+  });
+  const room = created.body.room;
+  const url = `/api/rooms/${room.code}/votes`;
+
+  assert.strictEqual((await call('POST', url, { anonId: 'voter', placeId: '1' })).status, 400);
+  assert.strictEqual((await call('POST', url, {
+    anonId: 'voter', placeId: '1', name: '   ',
+  })).status, 400);
+
+  const voted = await call('POST', url, {
+    anonId: 'private-voter-id', placeId: '1', name: '  민지  ',
+  });
+  assert.strictEqual(voted.status, 200);
+  assert.deepStrictEqual(voted.body.room.candidates[0].voters, ['민지']);
+  const text = JSON.stringify(voted.body);
+  assert.strictEqual(text.includes('private-voter-id'), false);
+  assert.strictEqual(Object.hasOwn(voted.body.room, 'votes'), false);
+  assert.strictEqual(text.includes('민지'), true);
 });
 
 test('만든 사람이 아니면 마감할 수 없다', async () => {

@@ -3,8 +3,11 @@ const assert = require('node:assert');
 
 const {
   MAX_CANDIDATES,
+  MIN_VOTERS,
+  MAX_VOTERS,
   ROOM_CODE_CHARS,
   validateCandidates,
+  validateRoomSettings,
   makeRoomCode,
   normalizeRoomCode,
 } = require('../shared/roomRules');
@@ -61,6 +64,18 @@ test('가게 정보가 빠졌거나 모양이 틀린 후보가 있으면 안 된
   assert.strictEqual(validateCandidates([place('1'), { ...place('2'), lng: NaN }]).ok, false);
   assert.strictEqual(validateCandidates([place('1'), { ...place('2'), category: null }]).ok, false);
   assert.strictEqual(validateCandidates([place('1'), { ...place('2'), id: 'x'.repeat(51) }]).ok, false);
+});
+
+test('투표 설정은 1~100명과 익명 또는 비익명 방식만 허용한다', () => {
+  assert.deepStrictEqual(validateRoomSettings(MIN_VOTERS, 'anonymous'), {
+    ok: true,
+    value: { maxVoters: MIN_VOTERS, votingMode: 'anonymous' },
+  });
+  assert.strictEqual(validateRoomSettings(MAX_VOTERS, 'named').ok, true);
+  assert.strictEqual(validateRoomSettings(0, 'anonymous').ok, false);
+  assert.strictEqual(validateRoomSettings(MAX_VOTERS + 1, 'anonymous').ok, false);
+  assert.strictEqual(validateRoomSettings(1.5, 'anonymous').ok, false);
+  assert.strictEqual(validateRoomSettings(10, 'public').ok, false);
 });
 
 // 방 코드

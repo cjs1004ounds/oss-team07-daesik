@@ -21,6 +21,17 @@
       <h1>같이 정하기</h1>
       <p>오늘 갈 후보 가게를 2~6곳 골라 방을 만들고, 링크를 단톡방에 올려 주세요. 각자 투표하고 방을 만든 사람이 마감하면 가게가 정해집니다.</p>
 
+      <div class="room-settings">
+        <label for="max-voters">최대 투표 인원</label>
+        <input id="max-voters" type="number" min="1" max="100" value="10" required>
+        <fieldset>
+          <legend>투표 방식</legend>
+          <label><input type="radio" name="voting-mode" value="anonymous" checked> 익명 투표</label>
+          <label><input type="radio" name="voting-mode" value="named"> 비익명 투표</label>
+        </fieldset>
+        <p class="sub">비익명 투표에서는 투표할 때 입력한 이름이 해당 후보와 함께 방에 표시됩니다.</p>
+      </div>
+
       <h2>고른 후보 <span id="candidate-count" class="sub">0 / 6</span></h2>
       <ul id="candidate-list" class="room-list"></ul>
       <p id="candidate-empty" class="sub">아직 고른 가게가 없습니다. 아래에서 검색해서 넣어 주세요.</p>
@@ -62,6 +73,11 @@
       </div>
 
       <p id="room-status" class="room-status" role="status">불러오는 중입니다.</p>
+      <div id="voter-name-box" class="voter-name-box" hidden>
+        <label for="voter-name">투표자 이름</label>
+        <input id="voter-name" type="text" maxlength="50" autocomplete="name" placeholder="이름을 입력해 주세요">
+        <p class="sub">입력한 이름은 투표한 후보와 함께 방에 표시됩니다.</p>
+      </div>
       <ul id="vote-list" class="room-list"></ul>
 
       <!-- 마감. 방을 만든 사람에게만 보인다 -->

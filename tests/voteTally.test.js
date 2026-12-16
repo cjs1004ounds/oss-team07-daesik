@@ -22,6 +22,15 @@ test('처음 투표하면 표가 하나 추가된다', () => {
   assert.deepStrictEqual(votes, [{ anonId: 'kim', placeId: 'A' }]);
 });
 
+test('비익명 투표는 이름을 저장하고 익명 투표 형식은 유지한다', () => {
+  assert.deepStrictEqual(castVote([], 'kim', 'A', '김학생'), [
+    { anonId: 'kim', placeId: 'A', name: '김학생' },
+  ]);
+  assert.deepStrictEqual(castVote([], 'lee', 'B'), [
+    { anonId: 'lee', placeId: 'B' },
+  ]);
+});
+
 test('다시 투표하면 전에 넣은 표가 새 표로 바뀐다', () => {
   let votes = castVote([], 'kim', 'A');
   votes = castVote(votes, 'kim', 'B');

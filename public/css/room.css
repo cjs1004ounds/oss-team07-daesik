@@ -48,6 +48,55 @@
   margin-top: 14px;
 }
 
+.room-settings {
+  margin: 20px 0;
+}
+
+.room-settings > label,
+.voter-name-box > label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  color: #888;
+}
+
+#max-voters,
+#voter-name {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 220px;
+}
+
+.room-settings fieldset {
+  margin: 16px 0 8px;
+  padding: 10px 12px;
+  border: 1px solid #e5e5e5;
+  border-radius: 6px;
+}
+
+.room-settings fieldset label {
+  margin-right: 14px;
+}
+
+.room-settings > .sub,
+.voter-name-box > .sub {
+  margin: 6px 0;
+}
+
+.voter-name-box {
+  margin: 12px 0;
+}
+
+.voter-name-box[hidden] {
+  display: none;
+}
+
+.voter-list {
+  display: block;
+  margin-top: 4px;
+  color: #666;
+}
+
 /* 가게 한 줄. 왼쪽에 이름과 분류, 오른쪽에 버튼 */
 .room-list {
   margin: 0 0 12px;
