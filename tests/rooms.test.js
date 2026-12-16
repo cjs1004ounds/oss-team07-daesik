@@ -107,7 +107,7 @@ test('세 명이 투표하고 한 명이 바꾸면 바뀐 표로 센다, 만든 
   assert.strictEqual(seen.body.room.winnerId, '2');
 });
 
-test('표가 같으면 먼저 후보에 오른 가게로 정해진다 (도보 시간이 아직 없음)', async () => {
+test('표와 도보 시간이 모두 같으면 먼저 후보에 오른 가게로 정해진다', async () => {
   const room = await createRoom();
   const url = `/api/rooms/${room.code}`;
 
@@ -116,6 +116,21 @@ test('표가 같으면 먼저 후보에 오른 가게로 정해진다 (도보 �
   const closed = await call('POST', `${url}/close`, { anonId: 'owner' });
 
   assert.strictEqual(closed.body.room.winnerId, '2');
+});
+
+test('표가 같으면 먼저 오른 가게보다 도보 시간이 짧은 가게로 정해진다', async () => {
+  // 먼 가게를 먼저 넣고 가까운 가게를 나중에 넣는다
+  const far = { id: 'far', name: '먼 가게', lat: 37.6145, lng: 127.066, category: '음식점 > 한식' };
+  const near = { id: 'near', name: '가까운 가게', lat: 37.6193, lng: 127.0583, category: '음식점 > 한식' };
+  const created = await call('POST', '/api/rooms', { anonId: 'owner', candidates: [far, near] });
+  const url = `/api/rooms/${created.body.room.code}`;
+
+  await call('POST', `${url}/votes`, { anonId: 'a', placeId: 'far' });
+  await call('POST', `${url}/votes`, { anonId: 'b', placeId: 'near' });
+  const closed = await call('POST', `${url}/close`, { anonId: 'owner' });
+
+  assert.strictEqual(closed.status, 200);
+  assert.strictEqual(closed.body.room.winnerId, 'near');
 });
 
 test('방 코드는 소문자로 들어와도 같은 방이다', async () => {

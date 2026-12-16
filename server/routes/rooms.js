@@ -4,6 +4,7 @@ const express = require('express');
 const store = require('../store');
 const { validateCandidates, makeRoomCode, normalizeRoomCode } = require('../../shared/roomRules');
 const { castVote, countVotes, tallyVotes } = require('../../shared/voteTally');
+const { walkMinutes } = require('../../shared/placeFilter');
 
 const router = express.Router();
 
@@ -141,8 +142,13 @@ router.post('/:code/close', (req, res) => {
     return;
   }
 
-  // 도보 시간(R1)이 아직 없어서, 표가 같으면 먼저 후보에 오른 가게로 정해진다
-  const result = tallyVotes(room.candidates, room.votes);
+  // 표가 같으면 도보 시간이 짧은 가게로 정한다 (R8).
+  // 후보에는 좌표만 저장돼 있어서 마감할 때 R1로 도보 시간을 계산해 넘긴다
+  const candidates = room.candidates.map((candidate) => ({
+    ...candidate,
+    walkMinutes: walkMinutes(candidate),
+  }));
+  const result = tallyVotes(candidates, room.votes);
   if (!result.ok) {
     res.status(409).json({ error: result.error });
     return;
