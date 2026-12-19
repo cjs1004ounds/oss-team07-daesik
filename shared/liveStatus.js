@@ -58,6 +58,7 @@ function summarizeLive(reports, now) {
     seats: people.seats.size,
     latestKind: latest.kind,
     latestAt: latest.createdAt,
+    expiresAt: new Date(new Date(latest.createdAt).getTime() + LIVE_MS).toISOString(),
   };
 }
 

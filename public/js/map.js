@@ -355,6 +355,7 @@ function makeTodayBox(pick) {
 
 // 옆 칸: 기록이 있는 가게 목록
 function showPlaceList() {
+  stopLiveTimers();
   panelEl.replaceChildren();
 
   const title = document.createElement('h2');
@@ -425,6 +426,7 @@ function showPlaceList() {
   }
 
   panelEl.append(list);
+  startListLive();
 }
 
 // 목록의 가게 한 줄 설명: 종류 · 걸어서 몇 분 · 또 갈래요 비율 · 추천 수
@@ -441,8 +443,84 @@ function placeSummaryText(place) {
   return parts.filter((part) => part !== '').join(' · ');
 }
 
+// 지금 상황 칸을 다시 부르는 주기와, 제보가 사라지는 순간에 맞춘 타이머
+const LIVE_REFRESH_MS = 5 * 60 * 1000;
+// 서버가 제보를 사라진 것으로 셈하는 시각보다 1초 뒤에 지운다 (시계 차이 여유)
+const LIVE_EXPIRE_MARGIN_MS = 1000;
+const EMPTY_LIVE_TEXT = '30분 안에 들어온 웨이팅, 자리 제보가 없습니다.';
+
+let liveRefreshTimer = null; // 5분마다 다시 부르는 타이머
+let liveExpireTimer = null; // 제보가 사라지는 순간의 타이머
+let liveBox = null; // 지금 열려 있는 가게 상세의 지금 상황 칸 { placeId, textEl }
+
+// 갱신 타이머를 모두 멈춘다. 다른 화면으로 옮길 때 부른다
+function stopLiveTimers() {
+  clearInterval(liveRefreshTimer);
+  clearTimeout(liveExpireTimer);
+  liveRefreshTimer = null;
+  liveExpireTimer = null;
+  liveBox = null;
+}
+
+// 만료 시각 목록 중 가장 이른 시각에 onExpire를 한 번 부른다. 시각이 없으면 아무것도 하지 않는다
+function scheduleExpiry(expiresAtList, onExpire) {
+  clearTimeout(liveExpireTimer);
+  liveExpireTimer = null;
+  const times = expiresAtList.filter(Boolean).map((text) => new Date(text).getTime());
+  if (times.length === 0) {
+    return;
+  }
+  const earliest = Math.min(...times);
+  liveExpireTimer = setTimeout(onExpire, Math.max(0, earliest - Date.now() + LIVE_EXPIRE_MARGIN_MS));
+}
+
+// 가게 상세의 지금 상황 칸을 새 값으로 바꾼다. 칸이 없으면(다른 화면으로 옮긴 뒤) 아무것도 하지 않는다
+function paintDetailLive(live) {
+  if (!liveBox) {
+    return;
+  }
+  liveBox.textEl.classList.toggle('live-empty', !live);
+  liveBox.textEl.textContent = live ? liveText(live) : EMPTY_LIVE_TEXT;
+}
+
+// 가게 상세를 그린 뒤 시작한다. 5분마다 다시 부르고, 가장 최근 제보가 사라지는 순간에 칸을 비운다
+function startDetailLive(placeId, live) {
+  clearInterval(liveRefreshTimer);
+  liveRefreshTimer = setInterval(() => refreshDetailLive(placeId), LIVE_REFRESH_MS);
+  scheduleExpiry([live && live.expiresAt], () => paintDetailLive(null));
+}
+
+// 가게 상세의 지금 상황을 서버에서 다시 받아 칸을 바꾼다
+async function refreshDetailLive(placeId) {
+  let body;
+  try {
+    const res = await fetch('/api/places/' + encodeURIComponent(placeId));
+    if (!res.ok) {
+      return;
+    }
+    body = await res.json();
+  } catch (err) {
+    // 실패하면 다음 주기에 다시 받는다
+    return;
+  }
+  // 그 사이 다른 가게나 목록으로 옮겨 갔으면 무시한다
+  if (!liveBox || liveBox.placeId !== placeId) {
+    return;
+  }
+  paintDetailLive(body.live);
+  scheduleExpiry([body.live && body.live.expiresAt], () => paintDetailLive(null));
+}
+
+// 가게 목록을 그린 뒤 시작한다. 5분마다 목록을 다시 받고, 가장 이른 제보 만료 시각에도 다시 받는다
+function startListLive() {
+  stopLiveTimers();
+  liveRefreshTimer = setInterval(loadPlaces, LIVE_REFRESH_MS);
+  scheduleExpiry(places.map((place) => place.live && place.live.expiresAt), loadPlaces);
+}
+
 // 옆 칸: 가게 하나와 그 가게의 한 줄 추천
 async function showPlaceDetail(placeId) {
+  stopLiveTimers();
   showPanelMessage('불러오는 중입니다.');
 
   let body;
@@ -479,6 +557,7 @@ async function showPlaceDetail(placeId) {
 
   // 지금 상황 (R16). 30분 안 제보와 제보 버튼
   panelEl.append(makeLiveBox(place.id, body.live));
+  startDetailLive(place.id, body.live);
 
   // 한 줄 추천들을 LLM이 정리한 요약. 추천이 2개보다 적거나 만들지 못했으면 없다
   if (body.summary) {
@@ -666,7 +745,8 @@ function makeLiveBox(placeId, live) {
   const text = document.createElement('p');
   // 제보가 없다는 안내는 눈에 띄는 색이 아니라 흐린 색으로 보여 준다. 빨간색이면 오류처럼 보인다
   text.className = live ? 'live-status' : 'live-status live-empty';
-  text.textContent = live ? liveText(live) : '30분 안에 들어온 웨이팅, 자리 제보가 없습니다.';
+  text.textContent = live ? liveText(live) : EMPTY_LIVE_TEXT;
+  liveBox = { placeId: placeId, textEl: text };
 
   const buttons = document.createElement('div');
   buttons.className = 'live-buttons';
@@ -687,6 +767,10 @@ function makeLiveBox(placeId, live) {
         const data = await res.json();
         text.classList.remove('live-empty');
         text.textContent = res.ok ? liveText(data.live) + ' 제보 고마워요.' : (data.error || '제보하지 못했습니다.');
+        if (res.ok) {
+          // 새로 남긴 제보가 사라지는 시각에 맞춰 다시 지운다
+          scheduleExpiry([data.live.expiresAt], () => paintDetailLive(null));
+        }
       } catch (err) {
         text.classList.remove('live-empty');
         text.textContent = '서버에 연결하지 못했습니다. 잠시 뒤에 다시 해 주세요.';
