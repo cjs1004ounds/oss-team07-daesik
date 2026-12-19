@@ -49,6 +49,7 @@ test('30분 안 제보를 종류별로 세고 가장 최근 제보를 알려 준
     seats: 1,
     latestKind: 'waiting',
     latestAt: minutesAgo(5),
+    expiresAt: new Date(NOW.getTime() + 25 * MINUTE).toISOString(),
   });
 });
 
@@ -67,6 +68,11 @@ test('30분 안 제보가 없거나 종류가 이상하면 null이다', () => {
 test('하루가 지난 제보는 지운다', () => {
   const kept = pruneOld([report('waiting', 'a', 10), report('seats', 'b', 24 * 60 + 1), { createdAt: '잘못' }], NOW);
   assert.deepStrictEqual(kept.map((r) => r.anonId), ['a']);
+});
+
+test('가장 최근 제보가 사라지는 시각을 알려 준다 (화면이 이 시각에 칸을 비운다)', () => {
+  const live = summarizeLive([report('waiting', 'a', 10), report('seats', 'b', 5)], NOW);
+  assert.strictEqual(live.expiresAt, new Date(NOW.getTime() + 25 * MINUTE).toISOString());
 });
 
 // API
